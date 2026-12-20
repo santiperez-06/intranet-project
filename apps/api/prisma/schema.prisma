@@ -1,0 +1,136 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Project {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String   @default("")
+  createdAt   DateTime @default(now())
+  members     Membership[]
+  tasks       Task[]
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  DONE
+}
+
+model Task {
+  id          String     @id @default(cuid())
+  title       String
+  description String     @default("")
+  status      TaskStatus @default(TODO)
+  position    Int
+  projectId   String
+  project     Project    @relation(fields: [projectId], references: [id])
+  assigneeId  String
+  createdById String
+  assignee    User       @relation("assignee", fields: [assigneeId], references: [id])
+  createdBy   User       @relation("createdBy", fields: [createdById], references: [id])
+  dueDate     DateTime?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  @@index([assigneeId, status, position])
+  @@index([projectId])
+}
+
+model User {
+  id            String      @id
+  name          String
+  email         String      @unique
+  emailVerified Boolean     @default(false)
+  image         String?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  role          String?
+  banned        Boolean?    @default(false)
+  banReason     String?
+  banExpires    DateTime?
+  memberships   Membership[]
+  sessions      Session[]
+  accounts      Account[]
+  assignedTasks Task[]      @relation("assignee")
+  createdTasks  Task[]      @relation("createdBy")
+
+  @@map("user")
+}
+
+model Session {
+  id             String   @id
+  expiresAt      DateTime
+  token          String   @unique
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  ipAddress      String?
+  userAgent      String?
+  impersonatedBy String?
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verification")
+}
+
+// Roles creados por el admin. Son distintos del campo "role" de Better Auth.
+model AccessRole {
+  id        String  @id @default(cuid())
+  name      String  @unique
+  canCreate Boolean @default(false)
+  canEdit   Boolean @default(false)
+  canDelete Boolean @default(false)
+  canAssign Boolean @default(false)
+  memberships Membership[]
+}
+
+// Un usuario en un proyecto, con su rol en ese proyecto
+model Membership {
+  userId       String
+  projectId    String
+  accessRoleId String?
+  user         User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project      Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  accessRole   AccessRole? @relation(fields: [accessRoleId], references: [id])
+
+  @@id([userId, projectId])
+  @@index([projectId])
+}
